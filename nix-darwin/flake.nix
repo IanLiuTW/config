@@ -99,6 +99,7 @@
           posting
           gh
           kubectl
+          kubelogin-oidc
           kubernetes-helm
           fluxcd
           k9s
