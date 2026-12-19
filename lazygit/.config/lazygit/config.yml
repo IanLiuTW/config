@@ -1,4 +1,7 @@
 # Only deviations from lazygit 0.66.1 defaults; `lazygit -c` prints the full defaults.
+# Nix installs lazygit; its own updater must stay off.
+update:
+  method: never
 gui:
   nerdFontsVersion: "3"
   timeFormat: 02 Jan 06 15:04 MST

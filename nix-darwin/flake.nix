@@ -139,8 +139,6 @@
             "middleclick"
             "linearmouse"
             "hammerspoon"
-            # Fully-qualified so nix-darwin emits `trusted: true` (see below).
-            "dannystewart/apps/volumehud"
             "raycast"
             # Window manager (replaced AeroSpace + JankyBorders). The cask tracks
             # upstream releases; nixpkgs' omniwm trails them.
@@ -173,9 +171,8 @@
             "tunnelblick"
           ];
           # Declare every tap in the Brewfile so `brew bundle --zap` doesn't
-          # untap them on activation: the nix-homebrew-managed ones, plus
-          # dannystewart/apps (tapped at runtime for the volumehud cask).
-          taps = builtins.attrNames config.nix-homebrew.taps ++ [ "dannystewart/apps" ];
+          # untap the nix-homebrew-managed ones on activation.
+          taps = builtins.attrNames config.nix-homebrew.taps;
           onActivation.cleanup = "uninstall"; # remove undeclared packages (keeps their data; use "zap" to also wipe data).
           # Taps are nix flake inputs (refreshed by `nix flake update`), so
           # `brew update` must never run: it re-clones the git repo
@@ -187,18 +184,10 @@
         };
 
         # `brew bundle` runs during activation and loads
-        # $HOMEBREW_PREFIX/etc/homebrew/brew.env first. volumehud lives in the
-        # third-party dannystewart/apps tap; Homebrew 6.0+ refuses to load casks
-        # from untrusted taps, and the bundle cleanup pass loads every cask to
-        # compute prunes, so it fails on volumehud and aborts the switch.
-        #
-        # The cask is declared by its fully-qualified name (see homebrew.casks)
-        # so nix-darwin emits `trusted: true` on its Brewfile line.
-        # homebrew.casks.*.trusted already defaults to true, but it only takes
-        # effect for user/repo/cask names: a bare name maps to no tap, so
-        # `brew bundle` skips it. `brew bundle` writes the trust entry before it
-        # loads any entry, so the cleanup pass that follows can read the cask.
-        # Drop the qualified name when volumehud goes.
+        # $HOMEBREW_PREFIX/etc/homebrew/brew.env first. Homebrew 6.0+ refuses
+        # to load casks from untrusted third-party taps. A cask from such a tap
+        # must be declared by its fully-qualified user/repo/cask name, so
+        # nix-darwin emits `trusted: true` on its Brewfile line.
         #
         # HOMEBREW_XDG_CONFIG_HOME keeps activation and interactive runs on one
         # trust store. The store is $XDG_CONFIG_HOME/homebrew/trust.json, else
@@ -362,6 +351,8 @@
               enable = true;
               enableRosetta = false;
               user = "ianliu";
+              # ~/.zshrc holds the static `brew shellenv` output instead.
+              enableZshIntegration = false;
               taps = {
                 "homebrew/homebrew-core" = inputs.homebrew-core;
                 "homebrew/homebrew-cask" = inputs.homebrew-cask;

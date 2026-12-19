@@ -43,6 +43,12 @@ window-save-state = always
 quit-after-last-window-closed = true
 
 copy-on-select = clipboard
+# 1.4 default primary-paste does nothing on macOS (no primary selection)
+middle-click-action = clipboard-paste
+# Desktop notification when a command over 30 s ends in an unfocused tab
+notify-on-command-finish = unfocused
+notify-on-command-finish-action = no-bell,notify
+notify-on-command-finish-after = 30s
 shell-integration-features = no-cursor,sudo,no-title
 
 keybind = clear

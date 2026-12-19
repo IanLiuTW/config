@@ -79,12 +79,12 @@ A launchd agent, `claude-skills-pull`, runs every day at 12:00. It updates `mast
 | [`herdr/`](herdr) | `~/.config/herdr/config.toml` | herdr |
 | [`nvim/`](nvim) | `~/.config/nvim` | Neovim. Plugins are managed by lazy.nvim and pinned in `lazy-lock.json` |
 | [`zed/`](zed) | `~/.config/zed/settings.json` | Zed editor |
-| [`git/`](git) | `~/.gitconfig` | Git |
+| [`git/`](git) | `~/.gitconfig`, `~/.local/bin/git-wt` | Git, and `git wt`: one table of a repository's worktrees and local branches (`git wt --md` for Markdown) |
 | [`lazygit/`](lazygit) | `~/.config/lazygit/config.yml` | lazygit |
 | [`k9s/`](k9s) | `~/.config/k9s` | k9s (Kubernetes TUI) |
 | [`colima/`](colima) | `~/.config/colima/default/colima.yaml` | Colima VM (CPU, memory, disk). Applies on the next `colima start`, which rewrites this file |
 | [`superfile/`](superfile) | `~/.config/superfile/` | superfile file manager (config and hotkeys) |
-| [`omniwm/`](omniwm) | `~/.config/omniwm/settings.toml` | OmniWM tiling window manager. Changes made in its Settings window are written back to this file |
+| [`omniwm/`](omniwm) | `~/.config/omniwm/settings.luau`, `~/.config/omniwm/shell/` | OmniWM tiling window manager and its OmniShell bar (Luau since 0.9). Changes made in its Settings window are written back to `settings.luau` |
 | [`hammerspoon/`](hammerspoon) | `~/.hammerspoon` | Hammerspoon automation |
 | [`claude/`](claude) | `~/.claude/` | Claude Code settings, instructions, output styles, status line, theme and key bindings |
 | [`_exports/`](_exports) | Not linked | Settings to import by hand: Tabliss, VS Code key bindings. The Raycast export stays local (see [Machine-specific files](#machine-specific-files)) |

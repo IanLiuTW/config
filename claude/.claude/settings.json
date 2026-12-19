@@ -1,6 +1,7 @@
 {
   "env": {
-    "DISABLE_AUTOUPDATER": "1"
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_SUBAGENT_EFFORT": "high"
   },
   "permissions": {
     "allow": [
@@ -16,14 +17,6 @@
       "Bash(gh status *)",
       "Bash(gh api *)",
       "Bash(git *)",
-      "Bash(git status *)",
-      "Bash(git diff *)",
-      "Bash(git log *)",
-      "Bash(git show *)",
-      "Bash(git branch *)",
-      "Bash(git push --force-with-lease *)",
-      "Bash(git rebase:*)",
-      "Bash(git merge:*)",
       "Bash(ls *)",
       "Bash(cd *)",
       "Bash(find *)",
@@ -36,12 +29,9 @@
       "Bash(nvim --version)",
       "Bash(node --version)",
       "Bash(npm list *)",
-      "mcp__claude_ai_Atlassian_MCP__createJiraIssue",
-      "mcp__claude_ai_Atlassian_MCP__createIssueLink",
-      "mcp__claude_ai_Atlassian_MCP__editJiraIssue",
-      "mcp__claude_ai_Atlassian_MCP__transitionJiraIssue",
-      "Skill(artifact-design)",
-      "Skill(artifact-design:*)"
+      "mcp__plugin_atlassian_atlassian__createJiraIssue",
+      "mcp__plugin_atlassian_atlassian__editJiraIssue",
+      "mcp__plugin_atlassian_atlassian__transitionJiraIssue"
     ],
     "deny": [
       "mcp__atlassian__jira_delete_issue",
@@ -59,6 +49,7 @@
     ],
     "defaultMode": "auto"
   },
+  "model": "opus",
   "hooks": {
     "SessionStart": [
       {
@@ -72,12 +63,24 @@
         ]
       }
     ],
+    "PreSkillShellCommand": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/Users/ianliu/config/claude/.claude/hooks/skill-shell-guard.sh'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Tech Style check before sending prose: no em or en dashes (rewrite with period, comma, colon, parentheses); short sentences, one statement each; active voice with a named actor; plain words, no idioms or stock phrases; same term for the same thing; no preamble, recap or closing summary. Long answers: conclusion first in 1-3 sentences, then details; many items as bullets, multi-attribute data as tables. Code, paths and quotes stay as is.'",
+            "command": "echo 'Tech Style check before sending prose: no em or en dashes (rewrite with period, comma, colon, parentheses); short sentences, one statement each; active voice with a named actor; plain words, no idioms or stock phrases; same term for the same thing; no preamble, recap or closing summary. Long answers: conclusion first in 1-3 sentences, then details; many items as bullets, multi-attribute data as tables. Emphasis: bold for key results, status words, deciding numbers and each bullet lead phrase; italic for first-use terms, estimates and caveats; never a whole sentence. Code, paths and quotes stay as is.'",
             "timeout": 5
           },
           {
@@ -115,11 +118,15 @@
   "feedbackDrafts": "off",
   "alwaysThinkingEnabled": true,
   "modelSettings": {
-    "claude-fable-5-1": {
+    "claude-fable-5-2": {
       "effortLevel": "xhigh"
     }
   },
   "tui": "fullscreen",
+  "editorMode": "vim",
+  "deniedMcpServers": [
+    { "serverName": "claude.ai Atlassian MCP (2)" }
+  ],
   "voice": {
     "enabled": true,
     "mode": "tap"
@@ -129,6 +136,7 @@
   "theme": "custom:tokyonight-night",
   "skipAutoPermissionPrompt": true,
   "autoMode": {
+    "classifyAllShell": true,
     "allow": [
       "$defaults",
       "git push --force-with-lease (never plain --force) of a feature branch, not main or master, after the user confirmed that push in the conversation"
@@ -136,6 +144,5 @@
     "environment": [
       "$defaults"
     ]
-  },
-  "voiceEnabled": true
+  }
 }

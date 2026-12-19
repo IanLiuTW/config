@@ -75,6 +75,7 @@ eval "$(jq -r '@sh "
     cache_read=\(.context_window.current_usage.cache_read_input_tokens // 0)
     duration_ms=\(.cost.total_duration_ms // 0)
     cwd=\(.cwd // "")
+    compact_pct=\(.context_window.used_percentage // "" | if type == "number" then floor else . end)
     five_hour_pct=\(.rate_limits.five_hour.used_percentage // "")
     five_hour_reset_epoch=\(.rate_limits.five_hour.resets_at // "")
     seven_day_pct=\(.rate_limits.seven_day.used_percentage // "")
@@ -86,7 +87,10 @@ current=$(( input_tokens + cache_create + cache_read ))
 used_tokens=$(format_tokens "$current")
 total_tokens=$(format_tokens "$size")
 
-if [ "$size" -gt 0 ]; then
+# Percent of the auto-compact window (2.1.336+), so 100% means compaction is due
+if [ -n "$compact_pct" ]; then
+    pct_used=$compact_pct
+elif [ "$size" -gt 0 ]; then
     pct_used=$(( current * 100 / size ))
 else
     pct_used=0

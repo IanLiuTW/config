@@ -1,0 +1,486 @@
+#!/usr/bin/env python3
+"""git wt: one table of a repository's worktrees and local branches.
+
+Usage: git wt [--md] [--no-color]
+
+Columns:
+  Checked out   Y when a worktree has the branch checked out.
+  Path          the worktree folder; "(main)" marks the main worktree.
+  Live          Y when the main worktree is in use from this folder: the main
+                worktree itself, or a worktree that a symlink at the top of the
+                main worktree points into. Shown only when such symlinks exist.
+  vs <default>  +N commits only on the branch, -N commits only on the default
+                branch, "even" when both are 0.
+  Age           time since the branch's last commit.
+  State         upstream state, then working-tree state.
+
+It reads local state only. Run `git fetch` first for current upstream data;
+the header says when the last fetch ran.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Sequence
+
+OK, WARN, BAD, DIM = "32", "33", "31", "2"
+OPERATIONS = (
+    ("rebase-merge", "rebase"),
+    ("rebase-apply", "rebase"),
+    ("MERGE_HEAD", "merge"),
+    ("CHERRY_PICK_HEAD", "cherry-pick"),
+    ("REVERT_HEAD", "revert"),
+    ("BISECT_LOG", "bisect"),
+)
+TRACK = re.compile(r"(ahead|behind) (\d+)")
+Segment = tuple[str, str]  # (text, color)
+PaintFn = Callable[[str, str], str]
+
+
+class GitError(Exception):
+    pass
+
+
+def git(*args: str, cwd: Path | None = None) -> str:
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}  # git status must not take index.lock
+    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=env)
+    if proc.returncode != 0:
+        raise GitError(proc.stderr.strip() or "git " + " ".join(args) + " failed")
+    return proc.stdout
+
+
+@dataclass(frozen=True)
+class Worktree:
+    path: Path
+    branch: str | None  # None when detached
+    head: str
+    is_main: bool
+    locked: str | None  # lock reason ("" when none given); None when unlocked
+    prunable: bool
+
+
+@dataclass(frozen=True)
+class Branch:
+    name: str
+    upstream: str  # "" when none is set
+    track: str  # "", "[gone]" or "[ahead 1, behind 2]"
+    epoch: int  # last commit time
+
+
+@dataclass(frozen=True)
+class WorkState:
+    staged: int
+    modified: int
+    conflicts: int
+    untracked: tuple[str, ...]
+    operation: str | None
+
+    @property
+    def dirty(self) -> bool:
+        return bool(self.staged or self.modified or self.conflicts or self.untracked)
+
+
+@dataclass(frozen=True)
+class Row:
+    branch: str
+    checked_out: bool
+    path: str
+    is_main: bool
+    live: bool
+    vs: str
+    age: str
+    upstream: Segment
+    work: tuple[Segment, ...]
+    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Report:
+    title: str
+    default: str | None  # local name of the default branch
+    default_ref: str | None  # ref compared against, e.g. origin/main
+    fetched: str
+    show_live: bool
+    rows: tuple[Row, ...]
+
+
+def list_worktrees() -> tuple[Worktree, ...]:
+    blocks = git("worktree", "list", "--porcelain").strip().split("\n\n")
+    parsed = (
+        (index, {key: value for key, _, value in (line.partition(" ") for line in block.splitlines())})
+        for index, block in enumerate(blocks)
+    )
+    return tuple(
+        Worktree(
+            path=Path(fields["worktree"]).resolve(),
+            branch=fields["branch"].removeprefix("refs/heads/") if "branch" in fields else None,
+            head=fields.get("HEAD", ""),
+            is_main=index == 0,
+            locked=fields.get("locked"),
+            prunable="prunable" in fields,
+        )
+        for index, fields in parsed
+        if "bare" not in fields
+    )
+
+
+def list_branches() -> dict[str, Branch]:
+    fmt = "%00".join(("%(refname:lstrip=2)", "%(upstream:short)", "%(upstream:track)", "%(committerdate:unix)"))
+    lines = git("for-each-ref", f"--format={fmt}", "refs/heads").splitlines()
+    return {
+        name: Branch(name, upstream, track, int(epoch))
+        for name, upstream, track, epoch in (line.split("\0") for line in lines)
+    }
+
+
+def find_default(branches: dict[str, Branch]) -> tuple[str, str] | None:
+    """Return (local name, ref to compare against) of the default branch."""
+    try:
+        remote_head = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").strip()
+        git("rev-parse", "--verify", "--quiet", remote_head)
+        return remote_head.removeprefix("origin/"), remote_head
+    except GitError:
+        name = next((n for n in ("main", "master", "trunk") if n in branches), None)
+        return (name, name) if name else None
+
+
+def branch_divergence(base: str) -> dict[str, tuple[int, int]]:
+    """Return {branch: (commits only on branch, commits only on base)}; empty before git 2.41."""
+    try:
+        lines = git("for-each-ref", f"--format=%(refname:lstrip=2)%00%(ahead-behind:{base})", "refs/heads").splitlines()
+    except GitError:
+        return {}
+    pairs = (line.split("\0") for line in lines)
+    return {name: (int(counts.split()[0]), int(counts.split()[1])) for name, counts in pairs}
+
+
+def divergence(base: str, rev: str) -> tuple[int, int]:
+    """Return (commits only on rev, commits only on base)."""
+    behind, ahead = git("rev-list", "--left-right", "--count", f"{base}...{rev}").split()
+    return int(ahead), int(behind)
+
+
+def commit_epoch(rev: str) -> int:
+    return int(git("show", "-s", "--format=%ct", rev).strip())
+
+
+def work_state(path: Path) -> WorkState:
+    fields = iter(git("status", "--porcelain=v2", "-z", "--untracked-files=normal", cwd=path).split("\0"))
+    # A rename entry ("2 ...") is followed by one extra field: the original path.
+    changes = [e for e in fields if e and (not e.startswith("2 ") or next(fields, None) is not None)]
+    tracked = [e for e in changes if e[:2] in ("1 ", "2 ")]
+    git_dir = Path(git("rev-parse", "--absolute-git-dir", cwd=path).strip())
+    return WorkState(
+        staged=sum(e[2] != "." for e in tracked),
+        modified=sum(e[3] != "." for e in tracked),
+        conflicts=sum(e.startswith("u ") for e in changes),
+        untracked=tuple(e[2:] for e in changes if e.startswith("? ")),
+        operation=next((name for marker, name in OPERATIONS if (git_dir / marker).exists()), None),
+    )
+
+
+def live_worktrees(main: Path, linked: Sequence[Path]) -> frozenset[Path]:
+    targets = [entry.resolve() for entry in main.iterdir() if entry.is_symlink()]
+    return frozenset(wt for wt in linked if any(t == wt or wt in t.parents for t in targets))
+
+
+def last_fetch(common_dir: Path) -> float | None:
+    heads = [common_dir / "FETCH_HEAD", *common_dir.glob("worktrees/*/FETCH_HEAD")]
+    times = [p.stat().st_mtime for p in heads if p.exists()]
+    return max(times) if times else None
+
+
+def age(epoch: float, now: float) -> str:
+    seconds = max(0, int(now - epoch))
+    steps = ((60, "now", 0), (3600, "m", 60), (86400, "h", 3600), (14 * 86400, "d", 86400), (60 * 86400, "w", 7 * 86400))
+    for limit, unit, size in steps:
+        if seconds < limit:
+            return unit if size == 0 else f"{seconds // size}{unit}"
+    return f"{seconds // (30 * 86400)}mo"
+
+
+def count(n: int, noun: str) -> str:
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
+def home_path(path: Path) -> str:
+    home = Path.home()
+    return "~/" + str(path.relative_to(home)) if path.is_relative_to(home) else str(path)
+
+
+def shell_path(path: Path) -> str:
+    """Quote a path for a shell command, keeping "~/" outside the quotes so it still expands."""
+    home = Path.home()
+    return "~/" + shlex.quote(str(path.relative_to(home))) if path.is_relative_to(home) else shlex.quote(str(path))
+
+
+def sh(word: str) -> str:
+    """shlex.quote, plus quotes for a leading "=", which zsh expands as a command path."""
+    return f"'{word}'" if word.startswith("=") and shlex.quote(word) == word else shlex.quote(word)
+
+
+def upstream_segment(branch: Branch | None) -> Segment:
+    if branch is None:
+        return ("Detached HEAD", WARN)
+    if not branch.upstream:
+        return ("No upstream", WARN)
+    if branch.track == "[gone]":
+        return ("Upstream deleted", BAD)
+    counts = {kind: int(n) for kind, n in TRACK.findall(branch.track)}
+    parts = [f"{counts[k]} to {verb}" for k, verb in (("ahead", "push"), ("behind", "pull")) if k in counts]
+    return (", ".join(parts), WARN) if parts else ("In sync", OK)
+
+
+def work_segments(tree: Worktree, state: WorkState | None) -> tuple[Segment, ...]:
+    if state is None:
+        return (("folder missing", BAD),) + ((("locked", WARN),) if tree.locked is not None else ())
+    untracked = (
+        ("untracked: " + ", ".join(state.untracked), WARN)
+        if 0 < len(state.untracked) <= 2
+        else (f"{len(state.untracked)} untracked", WARN)
+    )
+    found = (
+        (f"{state.operation} in progress", BAD) if state.operation else None,
+        (count(state.conflicts, "conflict"), BAD) if state.conflicts else None,
+        (f"{state.staged} staged", WARN) if state.staged else None,
+        (f"{state.modified} modified", WARN) if state.modified else None,
+        untracked if state.untracked else None,
+        (f"locked: {tree.locked}" if tree.locked else "locked", WARN) if tree.locked is not None else None,
+    )
+    segments = tuple(s for s in found if s is not None)
+    return segments or (("clean", OK),)
+
+
+def row_notes(
+    name: str,
+    branch: Branch | None,
+    tree: Worktree | None,
+    state: WorkState | None,
+    ahead: int | None,
+    default: str | None,
+    default_busy: bool = False,
+) -> tuple[str, ...]:
+    gone = branch is not None and branch.track == "[gone]"
+    unpushed = branch is not None and not branch.upstream and name != default
+    notes = (
+        "folder missing: run `git worktree prune`" if tree is not None and tree.prunable else None,
+        f"folder missing: run `git worktree unlock {shell_path(tree.path)}`, then `git worktree prune`"
+        if tree is not None and state is None and tree.locked is not None
+        else None,
+        (
+            f"every commit is in {default}; delete with "
+            + (
+                f"`git worktree remove {shell_path(tree.path)}`, then "
+                if tree is not None and not tree.is_main
+                else "`git switch --detach`, then "
+                if tree is not None and default_busy
+                else f"`git switch {sh(default)}`, then "
+                if tree is not None
+                else ""
+            )
+            + f"`git branch -d {sh(name)}`"
+        )
+        if gone and ahead == 0 and default
+        else None,
+        f"upstream deleted, but {count(ahead, 'commit')} not in {default}: squash-merged or abandoned? Check before deleting"
+        if gone and ahead and default
+        else None,
+        f"{count(ahead, 'commit')} never pushed" if unpushed and ahead else None,
+        f"every commit is in {default}; delete with `git branch -d {sh(name)}`"
+        if unpushed and ahead == 0 and tree is None and default
+        else None,
+        "uncommitted work on a branch never pushed: back it up before removing the worktree"
+        if unpushed and state is not None and state.dirty
+        else None,
+    )
+    return tuple(n for n in notes if n is not None)
+
+
+def collect() -> Report:
+    now = time.time()
+    trees = list_worktrees()
+    branches = list_branches()
+    default = find_default(branches)
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    main = next((t for t in trees if t.is_main), None)
+    live = live_worktrees(main.path, [t.path for t in trees if not t.is_main]) if main else frozenset()
+    checked_out = {t.branch for t in trees if t.branch}
+    counts = branch_divergence(default[1]) if default else {}
+
+    def make_row(name: str, rev: str, branch: Branch | None, tree: Worktree | None) -> Row:
+        # A locked worktree is never marked prunable, so its folder can be missing without the flag.
+        state = work_state(tree.path) if tree is not None and not tree.prunable and tree.path.is_dir() else None
+        unborn = set(rev) <= {"0"}  # a branch with no commits yet: HEAD is all zeros
+        ahead_behind = (
+            None
+            if unborn or not default or name == default[0]
+            else counts[branch.name]
+            if branch is not None and branch.name in counts
+            else divergence(default[1], rev)
+        )
+        vs = ""
+        if ahead_behind:
+            ahead, behind = ahead_behind
+            vs = " ".join(([f"+{ahead}"] if ahead else []) + ([f"-{behind}"] if behind else [])) or "even"
+        return Row(
+            branch=name,
+            checked_out=tree is not None,
+            path=home_path(tree.path) if tree is not None else "",
+            is_main=tree is not None and tree.is_main,
+            live=tree is not None and bool(live) and (tree.is_main or tree.path in live),
+            vs=vs,
+            age="" if unborn else age(branch.epoch if branch is not None else commit_epoch(rev), now),
+            upstream=("No commits", WARN) if unborn else upstream_segment(branch),
+            work=work_segments(tree, state) if tree is not None else (),
+            notes=row_notes(
+                name,
+                branch,
+                tree,
+                state,
+                ahead_behind[0] if ahead_behind else None,
+                default[0] if default else None,
+                default_busy=bool(default) and default[0] in checked_out,
+            ),
+        )
+
+    tree_rows = tuple(
+        make_row(t.branch or f"(detached {t.head[:7]})", t.head, branches.get(t.branch) if t.branch else None, t)
+        for t in sorted(trees, key=lambda t: (not t.is_main, str(t.path)))
+    )
+    free = sorted((b for b in branches.values() if b.name not in checked_out), key=lambda b: -b.epoch)
+    fetched = last_fetch(common)
+    return Report(
+        title=home_path(main.path) if main else home_path(common),
+        default=default[0] if default else None,
+        default_ref=default[1] if default else None,
+        fetched=(age(fetched, now) + " ago").replace("now ago", "just now") if fetched else "never",
+        show_live=bool(live),
+        rows=tree_rows + tuple(make_row(b.name, "refs/heads/" + b.name, b, None) for b in free),
+    )
+
+
+def columns(report: Report) -> list[tuple[str, str]]:
+    """Return (header, align) pairs; align is "<" or ">"."""
+    return [
+        ("#", ">"),
+        ("Branch", "<"),
+        ("Checked out", "<"),
+        ("Path", "<"),
+        *([("Live", "<")] if report.show_live else []),
+        *([(f"vs {report.default}", ">")] if report.default else []),
+        ("Age", ">"),
+        ("State", "<"),
+    ]
+
+
+def state_text(row: Row, paint: PaintFn) -> str:
+    work = ", ".join(paint(*s) for s in row.work)
+    return paint(*row.upstream) + (" · " + work if work else "")
+
+
+def cells(report: Report, row: Row, index: int, paint: PaintFn, code: bool) -> list[tuple[str, str]]:
+    """Return (plain, painted) pairs in column order."""
+
+    def yn(flag: bool) -> tuple[str, str]:
+        return ("Y", paint("Y", OK)) if flag else ("N", paint("N", DIM))
+
+    def literal(text: str, suffix: str = "") -> tuple[str, str]:
+        shown = (f"`{text}`" if code and text else text) + suffix
+        return (shown, shown)
+
+    plain_state = state_text(row, lambda text, _color: text)
+    return [
+        (str(index), str(index)),
+        literal(row.branch),
+        yn(row.checked_out),
+        literal(row.path, " (main)" if row.is_main else ""),
+        *([yn(row.live)] if report.show_live else []),
+        *([(row.vs, paint(row.vs, DIM) if row.vs == "even" else row.vs)] if report.default else []),
+        (row.age, row.age),
+        (plain_state, state_text(row, paint)),
+    ]
+
+
+class Paint:
+    def __init__(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+    def __call__(self, text: str, color: str) -> str:
+        return f"\033[{color}m{text}\033[0m" if self.enabled and text else text
+
+
+def header_line(report: Report) -> str:
+    default = f"default {report.default_ref}" if report.default_ref else "no default branch found"
+    return f"{report.title}  ·  {default}  ·  last fetch {report.fetched}"
+
+
+def notes_lines(report: Report) -> list[str]:
+    return [f"#{i}: {note}" for i, row in enumerate(report.rows, 1) for note in row.notes]
+
+
+def render_text(report: Report, color: bool) -> str:
+    paint = Paint(color)
+    cols = columns(report)
+    table = [cells(report, row, i, paint, code=False) for i, row in enumerate(report.rows, 1)]
+    widths = [max([len(h)] + [len(r[c][0]) for r in table]) for c, (h, _) in enumerate(cols)]
+
+    def line(pairs: Sequence[tuple[str, str]]) -> str:
+        padded = (
+            painted + " " * (w - len(plain)) if align == "<" else " " * (w - len(plain)) + painted
+            for (plain, painted), w, (_, align) in zip(pairs, widths, cols)
+        )
+        return "  ".join(padded).rstrip()
+
+    heads = [(h, paint(h, "1")) for h, _ in cols]
+    rule = paint("  ".join("─" * w for w in widths), DIM)
+    notes = notes_lines(report)
+    legend = (
+        f"vs {report.default}: +N commits only on the branch, -N only on {report.default}. "
+        if report.default
+        else ""
+    ) + ("Live: in use from this folder. " if report.show_live else "") + "Age: last commit."
+    return "\n".join(
+        [paint(header_line(report), "1"), "", line(heads), rule, *(line(r) for r in table)]
+        + (["", paint("Notes", "1"), *notes] if notes else [])
+        + ["", paint(legend, DIM)]
+    )
+
+
+def render_md(report: Report) -> str:
+    paint = Paint(False)
+    cols = columns(report)
+    rows = [cells(report, row, i, paint, code=True) for i, row in enumerate(report.rows, 1)]
+    head = "| " + " | ".join(h.replace("|", "\\|") for h, _ in cols) + " |"
+    rule = "|" + "|".join("---:" if a == ">" else "---" for _, a in cols) + "|"
+    body = ["| " + " | ".join(plain.replace("|", "\\|") for plain, _ in r) + " |" for r in rows]
+    notes = [f"- {n}" for n in notes_lines(report)]
+    return "\n".join([header_line(report), "", head, rule, *body] + (["", *notes] if notes else []))
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="git wt", description="Show worktrees and local branches in one table.")
+    parser.add_argument("--md", action="store_true", help="print a Markdown table")
+    parser.add_argument("--no-color", action="store_true", help="never use colors")
+    args = parser.parse_args(argv)
+    try:
+        report = collect()
+    except GitError as error:
+        print(f"git wt: {error}", file=sys.stderr)
+        return 2
+    if args.md:
+        print(render_md(report))
+    else:
+        color = not args.no_color and sys.stdout.isatty() and "NO_COLOR" not in os.environ
+        print(render_text(report, color))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

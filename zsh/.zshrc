@@ -11,8 +11,19 @@ HISTSIZE=10000
 SAVEHIST=$HISTSIZE
 WORDCHARS=${WORDCHARS//[\/.-]}
 
-# /etc/zshrc runs brew shellenv, which prepends Homebrew. Move it behind Nix
-# (so nix and devshell tools win) but ahead of the macOS system dirs.
+# Static `brew shellenv zsh` output (nix-homebrew.enableZshIntegration = false
+# drops the eval from /etc/zshrc; saves ~12 ms per shell). Re-paste if brew changes it.
+export HOMEBREW_PREFIX="/opt/homebrew";
+export HOMEBREW_CELLAR="/opt/homebrew/Cellar";
+export HOMEBREW_REPOSITORY="/opt/homebrew/Library/.homebrew-is-managed-by-nix";
+fpath[1,0]="/opt/homebrew/share/zsh/site-functions";
+export FPATH;
+export PATH="/opt/homebrew/bin:/opt/homebrew/sbin${PATH+:$PATH}";
+[ -z "${MANPATH-}" ] || { export MANPATH="${MANPATH%"${MANPATH##*[!:]}"}"; export MANPATH=":${MANPATH#"${MANPATH%%[!:]*}"}"; };
+export INFOPATH="/opt/homebrew/share/info:${INFOPATH:-}";
+
+# Move Homebrew behind Nix (so nix and devshell tools win) but ahead of the
+# macOS system dirs.
 path=(${path:#/opt/homebrew/(s|)bin})
 path[${path[(i)/usr/local/bin]},0]=(/opt/homebrew/bin /opt/homebrew/sbin)
 
@@ -33,7 +44,7 @@ zinit ice wait"0" lucid
 zinit snippet OMZP::sudo
 zinit ice wait"0" lucid
 zinit light Aloxaf/fzf-tab
-zinit ice wait"0" lucid depth=1
+zinit ice wait"0" lucid ver"v0.13.0"
 zinit light jeffreytse/zsh-vi-mode
 
 # Cache each tool's shell init to avoid a subprocess per startup. Nix store

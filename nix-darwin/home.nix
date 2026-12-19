@@ -3,6 +3,18 @@
 let
   configDir = "${config.home.homeDirectory}/config";
   link = path: { source = config.lib.file.mkOutOfStoreSymlink "${configDir}/${path}"; };
+
+  # Not in nixpkgs; upstream release binary. `typepper upgrade` cannot write the
+  # store: bump version + hash here instead.
+  typepper = pkgs.stdenvNoCC.mkDerivation rec {
+    pname = "typepper";
+    version = "0.6.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/leodiegues/typepper/releases/download/v${version}/typepper-aarch64-apple-darwin.tar.xz";
+      hash = "sha256-kQK3y2Omdz0R6U5rboQIXpM+PXlFwPDmFtFObaDc7n4=";
+    };
+    installPhase = "install -Dm755 typepper $out/bin/typepper";
+  };
 in
 {
   home.stateVersion = "24.05";
@@ -20,6 +32,7 @@ in
 
     # Misc
     aoc-cli
+    typepper
   ];
 
   home.file = {
@@ -34,13 +47,14 @@ in
 
     # Git
     ".gitconfig" = link "git/.gitconfig";
+    ".local/bin/git-wt" = link "git/.local/bin/git-wt";
 
     # Window management
     ".hammerspoon" = link "hammerspoon/.hammerspoon";
-    # OmniWM writes Settings-window changes through this symlink into the repo.
-    ".config/omniwm/settings.toml" = link "omniwm/.config/omniwm/settings.toml";
-    # OmniShell: only user files; OmniWM manages default/, styles and .backups/ beside them.
-    ".config/omniwm/shell/shell.toml" = link "omniwm/.config/omniwm/shell/shell.toml";
+    # OmniWM 0.9+ reads Luau. Settings-window changes go through this symlink into the repo.
+    ".config/omniwm/settings.luau" = link "omniwm/.config/omniwm/settings.luau";
+    # OmniShell: only user files; OmniWM manages default/, omniwm.d.luau and .backups/ beside them.
+    ".config/omniwm/shell/shell.luau" = link "omniwm/.config/omniwm/shell/shell.luau";
     ".config/omniwm/shell/lib" = link "omniwm/.config/omniwm/shell/lib";
     ".config/omniwm/shell/widgets" = link "omniwm/.config/omniwm/shell/widgets";
 

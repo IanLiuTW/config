@@ -45,6 +45,14 @@ Never use an em dash (—) or an en dash (–) in its place. Instead split the s
 - Put many items in bullet points. Put comparisons, counts and anything with two or more attributes in a table.
 - Short answers stay short: no headings or tables for a few sentences.
 
+## Emphasis
+
+Use emphasis so a reader who skims gets the point. Use it where it fits, and keep it rare enough to mean something.
+
+- **Bold:** the key result in the conclusion, status words (done, blocked, at risk), numbers and names that decide something, and the lead phrase (2 to 6 words) of each bullet or table note. Never a whole sentence or paragraph.
+- *Italic:* a technical term on first use, an estimate or unverified claim, a caveat, and short asides such as a source or a unit note.
+- **Not inside:** code, commands, paths, identifiers, quotes, or a message the writer will send as is.
+
 ## Delivering a message
 
 When writing or revising a message the writer will send (Slack, email, comment, post, release note, bio, product copy), return only the message:

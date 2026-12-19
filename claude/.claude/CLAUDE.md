@@ -25,9 +25,9 @@
 - Findings = the decisions they force: 2-3 lines each, then the choice. No evidence tables or line inventories unless asked.
 - Before a conclusion, verify every claim it rests on, counter-arguments included. Cut a number that cannot support it.
 - Work expected to take over 2 minutes (suites, builds, CI waits, big scans, multi-file fixes): background subagents with self-contained briefs; keep the main thread free. Before a fix, say in 1-2 lines what broke, what changes and how it is checked.
+- While background work runs (workflows, subagents, long commands), never ask a blocking question (AskUserQuestion); put open decisions in the reply and keep the work moving.
 - After handing me a command or file to copy, never change it without saying so.
-- More than 4 decisions: an artifact page with a choice per item saved in its db, not terminal questions. Apply behavior-preserving and perf-only fixes first without asking; bring only the rest.
-- When a design doc exists, update it as each decision lands. Walk open decisions one at a time, recommendation first.
+- More than 4 decisions, or a design doc exists: walk open decisions in chat one at a time, recommendation first. Record each answer as static text on the page or design doc as it lands. No interactive decision pages (buttons, votes, db-saved choices). Apply behavior-preserving and perf-only fixes first without asking; bring only the rest.
 - PR review requests: brief, from diff and contracts. No dependency install or test suite. Always say whether the UI changes and what a user sees.
 - Visual deliverables (artifact, PRD page, doc) lead with a looping animated before/after demo when the change can be shown as a sequence of states.
 
@@ -51,7 +51,7 @@
 - Shell is my zsh profile: `cp`/`mv`/`rm` prompt (a silent hang); use `/bin/cp -f`, `/bin/mv -f`, `/bin/rm`. `noclobber`: use `>|`. `ls`=eza, `find`=bfs, `grep`=ugrep (`command grep` is BSD, no `-P`). A word starting with `=` expands. `path=` clobbers `PATH`. An unquoted `$CMD` holding a command line is not word-split.
 - XDG dirs are exported (`~/.local/share`, `~/.config`, `~/.cache`); apps use them, not `~/Library/Application Support`.
 - Never create folders directly under `~`. Scratchpad and `/tmp` are wiped on restart: never keep the only copy of anything there.
-- Memory: topic files of `## ` sections, one new file only for a new subject; `MEMORY.md` one line per file.
+- Memory: topic files of `## ` sections, one new file only for a new subject; `MEMORY.md` one line per file. Write memory and rule files with Edit or Write, never a shell heredoc or `>>`.
 
 # Code Standards
 

@@ -19,3 +19,8 @@ hammerspoon/.hammerspoon/local.lua
 _exports/Raycast/Raycast.rayconfig
 nvim/.config/nvim/spell/en.utf-8.add
 nvim/.config/nvim/spell/en.utf-8.add.spl
+
+# OmniWM 0.9.5+ generated files
+omniwm-config.d.luau
+omniwm/**/.backups/
+omniwm/**/.install-*
