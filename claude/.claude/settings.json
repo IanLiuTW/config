@@ -50,29 +50,79 @@
     "defaultMode": "auto"
   },
   "model": "opus",
+  "skillOverrides": {
+    "claude-approvals": "name-only",
+    "eval-builder": "name-only",
+    "steward": "user-invocable-only",
+    "ship-local": "user-invocable-only"
+  },
   "deniedMcpServers": [
-    { "serverName": "claude.ai Atlassian MCP (2)" },
-    { "serverName": "claude.ai Asana" },
-    { "serverName": "claude.ai Atlassian Rovo" },
-    { "serverName": "claude.ai Box" },
-    { "serverName": "claude.ai Canva" },
-    { "serverName": "claude.ai Figma" },
-    { "serverName": "claude.ai Gmail" },
-    { "serverName": "claude.ai Google Calendar" },
-    { "serverName": "claude.ai Google Docs" },
-    { "serverName": "claude.ai Google Drive" },
-    { "serverName": "claude.ai Google Sheets" },
-    { "serverName": "claude.ai Google Slides" },
-    { "serverName": "claude.ai HubSpot" },
-    { "serverName": "claude.ai Intercom" },
-    { "serverName": "claude.ai Linear" },
-    { "serverName": "claude.ai monday.com" },
-    { "serverName": "claude.ai Notion" },
-    { "serverName": "claude.ai Semrush" },
-    { "serverName": "claude.ai Zoho CRM" },
-    { "serverUrl": "https://mcp.atlassian.com/v1/*" },
-    { "serverName": "claude.ai Claude Data" },
-    { "serverName": "claude.ai Claude Fleets" }
+    {
+      "serverName": "claude.ai Atlassian MCP (2)"
+    },
+    {
+      "serverName": "claude.ai Asana"
+    },
+    {
+      "serverName": "claude.ai Atlassian Rovo"
+    },
+    {
+      "serverName": "claude.ai Box"
+    },
+    {
+      "serverName": "claude.ai Canva"
+    },
+    {
+      "serverName": "claude.ai Figma"
+    },
+    {
+      "serverName": "claude.ai Gmail"
+    },
+    {
+      "serverName": "claude.ai Google Calendar"
+    },
+    {
+      "serverName": "claude.ai Google Docs"
+    },
+    {
+      "serverName": "claude.ai Google Drive"
+    },
+    {
+      "serverName": "claude.ai Google Sheets"
+    },
+    {
+      "serverName": "claude.ai Google Slides"
+    },
+    {
+      "serverName": "claude.ai HubSpot"
+    },
+    {
+      "serverName": "claude.ai Intercom"
+    },
+    {
+      "serverName": "claude.ai Linear"
+    },
+    {
+      "serverName": "claude.ai monday.com"
+    },
+    {
+      "serverName": "claude.ai Notion"
+    },
+    {
+      "serverName": "claude.ai Semrush"
+    },
+    {
+      "serverName": "claude.ai Zoho CRM"
+    },
+    {
+      "serverUrl": "https://mcp.atlassian.com/v1/*"
+    },
+    {
+      "serverName": "claude.ai Claude Data"
+    },
+    {
+      "serverName": "claude.ai Claude Fleets"
+    }
   ],
   "hooks": {
     "SessionStart": [
@@ -124,13 +174,16 @@
   "enabledPlugins": {
     "atlassian@claude-plugins-official": true,
     "skill-creator@claude-plugins-official": false,
-    "cc-plugin-you-should-know@builtin": true
+    "cc-plugin-you-should-know@builtin": true,
+    "copy-buttons@copy-buttons": true
   },
-  "skillOverrides": {
-    "claude-approvals": "name-only",
-    "eval-builder": "name-only",
-    "steward": "user-invocable-only",
-    "ship-local": "user-invocable-only"
+  "extraKnownMarketplaces": {
+    "copy-buttons": {
+      "source": {
+        "source": "github",
+        "repo": "leonasdev/copy-buttons"
+      }
+    }
   },
   "outputStyle": "Tech Style",
   "viewMode": "focus",
@@ -150,6 +203,14 @@
   "modelSettings": {
     "claude-fable-5-2": {
       "effortLevel": "xhigh"
+    }
+  },
+  "pluginConfigs": {
+    "copy-buttons@copy-buttons": {
+      "options": {
+        "icon": "nerd-font",
+        "blockButtons": "always"
+      }
     }
   },
   "tui": "fullscreen",
