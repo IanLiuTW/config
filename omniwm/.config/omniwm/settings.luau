@@ -246,6 +246,9 @@ local settings: OmniWMSettings = {
             "net.tunnelblick.tunnelblick",
             "com.microsoft.rdc.macos",
         },
+        nativeMenuBundleIDs = {
+            "com.tinyspeck.slackmacgap",
+        },
         rehideIntervalSeconds = 5,
     },
     hotkeys = {

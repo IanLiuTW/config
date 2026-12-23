@@ -9,4 +9,9 @@ local function text(props)
     return ui.text(props)
 end
 
-return require("./skin")({ capsules = true, scale = function() return 0.93 end, text = text })
+-- Icons keep the size and weight each widget asks for, not the larger semibold default of OmniWM 0.9.
+local function barSymbolProps(_, props)
+    return props
+end
+
+return require("./skin")({ capsules = true, scale = function() return 0.93 end, text = text, barSymbolProps = barSymbolProps })
