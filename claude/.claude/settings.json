@@ -94,7 +94,8 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/.claude/statusline.sh"
+    "command": "~/.claude/statusline.sh",
+    "hideVimModeIndicator": true
   },
   "enabledPlugins": {
     "atlassian@claude-plugins-official": true,

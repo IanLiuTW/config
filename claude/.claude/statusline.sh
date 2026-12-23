@@ -1,6 +1,6 @@
 #!/bin/bash
 # shellcheck disable=SC2154  # most fields are assigned by eval of jq @sh output
-# Line 1:  Model │ dir   branch  +N -N
+# Line 1:  vim mode │ Model │ dir   branch  +N -N
 # Line 2:  ▕████░░░░▏ tokens (%) │ cache │ elapsed │ 5h usage @reset │ 7d usage @reset
 
 set -f  # disable globbing
@@ -75,6 +75,7 @@ eval "$(jq -r '@sh "
     cache_read=\(.context_window.current_usage.cache_read_input_tokens // 0)
     duration_ms=\(.cost.total_duration_ms // 0)
     cwd=\(.cwd // "")
+    vim_mode=\(.vim.mode // "")
     compact_pct=\(.context_window.used_percentage // "" | if type == "number" then floor else . end)
     five_hour_pct=\(.rate_limits.five_hour.used_percentage // "")
     five_hour_reset_epoch=\(.rate_limits.five_hour.resets_at // "")
@@ -123,36 +124,64 @@ truncate() {
     fi
 }
 
+# Git part of line 1: @branch, file counts, line counts
+git_segment() {
+    local dir="$1" segment="" branch status stat mod_count add_count del_count file_parts=""
+    branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    [ -z "$branch" ] && return
+    segment="${dim}@${reset}${purple}$(truncate "$branch" 50)${reset}"
+    status=$(git -C "$dir" status --porcelain 2>/dev/null)
+    stat=$({ git -C "$dir" diff HEAD --numstat 2>/dev/null || git -C "$dir" diff --cached --numstat 2>/dev/null; } | awk '{a+=$1; d+=$2} END {if (a+d>0) printf "+%d -%d", a, d}')
+    if [ -n "$stat" ] || [ -n "$status" ]; then
+        read -r mod_count add_count del_count <<<"$(awk '
+            { i = substr($0, 1, 1); w = substr($0, 2, 1) }
+            i == "A" || i == "R" || i == "?" { a++; next }
+            i == "D" || w == "D" { d++; next }
+            i == "M" || w == "M" { m++ }
+            END { printf "%d %d %d", m, a, d }' <<<"$status")"
+        [ "$mod_count" -gt 0 ] && file_parts+="${yellow}M${mod_count}${reset}"
+        [ "$add_count" -gt 0 ] && file_parts+="${file_parts:+ }${green}A${add_count}${reset}"
+        [ "$del_count" -gt 0 ] && file_parts+="${file_parts:+ }${red}D${del_count}${reset}"
+        [ -n "$file_parts" ] && segment+="${sep}${file_parts}"
+        [ -n "$stat" ] && segment+=" ${dim}(${reset}${green}${stat%% *}${reset} ${red}${stat##* }${reset}${dim})${reset}"
+    fi
+    printf "%s" "$segment"
+}
+
+# One refresh per folder at a time; the kernel drops the lock when the process ends
+refresh_git_cache() {
+    local dir="$1" cache="$2"
+    export GIT_OPTIONAL_LOCKS=0  # never block the user's own git commands
+    exec 9>"${cache}.lock"
+    /usr/bin/lockf -s -t 0 9 || return
+    git_segment "$dir" >"${cache}.tmp" && /bin/mv -f "${cache}.tmp" "$cache"
+}
+
 # ===== Build two-line output =====
 out=""
 sep="${dim}｜${reset}"
 
-# Line 1: Model │ dir@branch (diff)
+# Line 1: vim mode │ Model │ dir@branch (diff)
+# Mode colors from lualine's horizon theme (nvim)
+case "$vim_mode" in
+    INSERT) mode_bg='48;2;37;178;188' ;;
+    VISUAL*) mode_bg='48;2;240;147;131' ;;
+    *) mode_bg='48;2;233;86;120' ;;
+esac
+[ -n "$vim_mode" ] && out+="\033[1;38;2;28;30;38;${mode_bg}m ${vim_mode} ${reset} "
 out+="${red_orange}${model_name}${reset}"
 if [ -n "$cwd" ]; then
     display_dir=$(truncate "${cwd##*/}" 30)
-    git_branch=$(git -C "${cwd}" rev-parse --abbrev-ref HEAD 2>/dev/null)
     out+="${sep}${blue}${display_dir}${reset}"
-    if [ -n "$git_branch" ]; then
-        git_branch=$(truncate "$git_branch" 50)
-        out+="${dim}@${reset}${purple}${git_branch}${reset}"
-        git_status=$(git -C "${cwd}" status --porcelain 2>/dev/null)
-        git_stat=$({ git -C "${cwd}" diff HEAD --numstat 2>/dev/null || git -C "${cwd}" diff --cached --numstat 2>/dev/null; } | awk '{a+=$1; d+=$2} END {if (a+d>0) printf "+%d -%d", a, d}')
-        if [ -n "$git_stat" ] || [ -n "$git_status" ]; then
-            read -r mod_count add_count del_count <<<"$(awk '
-                { i = substr($0, 1, 1); w = substr($0, 2, 1) }
-                i == "A" || i == "R" || i == "?" { a++; next }
-                i == "D" || w == "D" { d++; next }
-                i == "M" || w == "M" { m++ }
-                END { printf "%d %d %d", m, a, d }' <<<"$git_status")"
-            file_parts=""
-            [ "$mod_count" -gt 0 ] && file_parts+="${yellow}M${mod_count}${reset}"
-            [ "$add_count" -gt 0 ] && file_parts+="${file_parts:+ }${green}A${add_count}${reset}"
-            [ "$del_count" -gt 0 ] && file_parts+="${file_parts:+ }${red}D${del_count}${reset}"
-            [ -n "$file_parts" ] && out+="${sep}${file_parts}"
-            [ -n "$git_stat" ] && out+=" ${dim}(${reset}${green}${git_stat%% *}${reset} ${red}${git_stat##* }${reset}${dim})${reset}"
-        fi
-    fi
+
+    # Git runs in the background: print the last result now, refresh it for the next render
+    git_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline"
+    git_cache="${git_cache_dir}/${cwd//\//%}"
+    [ -d "$git_cache_dir" ] || mkdir -p "$git_cache_dir"
+    [ -f "$git_cache" ] && out+=$(<"$git_cache")
+    set -m  # own process group, so the refresh survives if this render is cancelled
+    refresh_git_cache "$cwd" "$git_cache" </dev/null >/dev/null 2>&1 &
+    set +m
 fi
 
 # Line 2: ███░░ tokens (%) │ cache │ elapsed │ 5h │ 7d
