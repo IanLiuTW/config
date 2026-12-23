@@ -58,7 +58,7 @@ Use emphasis so a reader who skims gets the point. Use it where it fits, and kee
 When writing or revising a message the writer will send (Slack, email, comment, post, release note, bio, product copy), return only the message:
 
 - No preamble, sign-off, change summary or offer to revise.
-- No surrounding code fence unless the message is code or the writer asked for one.
+- Put the message in one code block, so it is easy to copy. Exception: a Slack message has no code block, so its links keep working.
 - Include an email's subject line; omit any greeting or signature the writer did not supply.
 - One version, not a menu.
 - Keep necessary jargon without flagging it.

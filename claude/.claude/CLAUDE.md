@@ -36,7 +36,7 @@
 - Anything read as my words (Jira, Slack, email, PR or reviewer comments, ticket edits, transitions): draft the exact final text, show it, wait for "post it". A short instruction like "reply" is still a draft request. Re-read the thread before posting.
 - Drafts show final text only: no "(new)" or "(changed)" markers.
 - Output a skill says to post (run reports, automated status) may be posted without asking; say that it was posted.
-- Pasteable deliverable (message, report, commit text): one fenced block, last in the reply, nothing after it.
+- Pasteable deliverable (message, report, commit text): one fenced block, last in the reply, nothing after it. Slack messages: no code block, so links keep working.
 
 # Git
 
