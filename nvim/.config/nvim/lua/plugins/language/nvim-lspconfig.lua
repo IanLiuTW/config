@@ -148,7 +148,6 @@ return {
         'ruff',
         'codespell',
         'marksman',
-        'yaml-language-server',
         'lua-language-server',
         'ty',
         'nil',
@@ -237,7 +236,7 @@ return {
 
       vim.lsp.enable 'marksman'
 
-      -- Mason installs it through the company npm registry (VPN only); until then, skip it
+      -- Installed by nix-darwin (flake.nix); skip it on machines without it
       if vim.fn.executable 'yaml-language-server' == 1 then
         vim.lsp.enable 'yamlls'
       end
@@ -258,6 +257,7 @@ return {
             nix = {
               maxMemoryMB = 2048,
               flake = {
+                autoArchive = false, -- Never ask to fetch missing flake inputs
                 autoEvalInputs = false, -- Evaluating every flake input costs too much memory
               },
             },

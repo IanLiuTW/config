@@ -56,7 +56,7 @@ The aliases are defined in [`zsh/.zshrc`](zsh/.zshrc).
 
 | Alias | Command | Use it after you change |
 |---|---|---|
-| `nix-rebuild` | `sudo darwin-rebuild switch --flake ~/config/nix-darwin#work` | `flake.nix` or `home.nix`: system and user packages, Homebrew, fonts, per-app macOS defaults, dotfile links |
+| `nix-rebuild` | `darwin-rebuild switch --sudo --flake ~/config/nix-darwin#work` | `flake.nix` or `home.nix`: system and user packages, Homebrew, fonts, per-app macOS defaults, dotfile links |
 | `nix-update` | `nix flake update --flake ~/config/nix-darwin/ && nix-rebuild` | Nothing. It updates `flake.lock` and runs `nix-rebuild` |
 | `nix-clean` | `nix-collect-garbage -d` (system and user) and `nix-store --optimize` | Nothing. It frees disk space |
 | `nix-dev` | `nix develop --command zsh` | Nothing. It enters a project's dev shell |

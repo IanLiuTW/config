@@ -48,10 +48,10 @@ usage_color() {
     fi
 }
 
-# Progress bar: ██░░ (4 segments)
+# Progress bar: ██░░░ (5 segments)
 progress_bar() {
     local pct=$1
-    local width=4
+    local width=5
     local filled=$(( (pct * width + 99) / 100 ))
     [ "$filled" -gt "$width" ] && filled=$width
     local empty=$(( width - filled ))

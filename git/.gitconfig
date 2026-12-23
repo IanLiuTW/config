@@ -2,7 +2,7 @@
     name = Ian Liu
     email = 567856+IanLiuTW@users.noreply.github.com
 [help]
-    autocorrect = 30
+    autocorrect = prompt
 [core]
     autocrlf = false
     quotepath = false
@@ -27,8 +27,11 @@
     rebase = true
 [merge]
     conflictstyle = zdiff3
+[fetch]
+    prune = true
 [rebase]
 	autoStash = true
+    updateRefs = true
 [rerere]
     enabled = true
 [branch]

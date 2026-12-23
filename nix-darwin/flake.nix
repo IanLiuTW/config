@@ -82,6 +82,7 @@
           zoxide
           fzf
           # Development dependencies
+          yaml-language-server
           nixfmt # Mason's nixfmt package is Linux-only
           delta
           imagemagick
@@ -105,6 +106,7 @@
           k9s
           # AI tools
           antigravity-cli
+          whisper-cpp
           herdr.packages.${pkgs.stdenv.hostPlatform.system}.default
           # Applications
           # discord

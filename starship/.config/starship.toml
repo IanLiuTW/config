@@ -6,8 +6,9 @@ $hostname\
 $directory\
 $git_branch\
 $git_state\
-$git_status\
-$git_metrics\
+${env_var.PROMPT_GIT_STATUS}\
+${env_var.PROMPT_GIT_ADDED}\
+${env_var.PROMPT_GIT_DELETED}\
 $c\
 $python\
 $lua\
@@ -107,3 +108,18 @@ symbol = " "
 
 [lua]
 symbol = " "
+
+# git_status and git_metrics are slow in large repos. zsh renders them in the
+# background through this profile (see .zshrc) and passes the text back in the
+# env_var modules below.
+[profiles]
+git = "$git_status|$git_metrics"
+
+[env_var.PROMPT_GIT_STATUS]
+format = '[$env_value](cyan) '
+
+[env_var.PROMPT_GIT_ADDED]
+format = '[$env_value](bold green) '
+
+[env_var.PROMPT_GIT_DELETED]
+format = '[$env_value](bold red) '

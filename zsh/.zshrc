@@ -6,6 +6,7 @@ export EDITOR="nvim"
 
 setopt sharehistory hist_ignore_space hist_ignore_all_dups
 setopt hist_save_no_dups hist_find_no_dups noclobber no_beep
+setopt interactive_comments extended_history
 HISTFILE=~/.zsh_history
 HISTSIZE=10000
 SAVEHIST=$HISTSIZE
@@ -44,7 +45,7 @@ zinit ice wait"0" lucid
 zinit snippet OMZP::sudo
 zinit ice wait"0" lucid
 zinit light Aloxaf/fzf-tab
-zinit ice wait"0" lucid ver"v0.13.0"
+zinit ice wait"0" lucid ver"v0.14.0"
 zinit light jeffreytse/zsh-vi-mode
 
 # Cache each tool's shell init to avoid a subprocess per startup. Nix store
@@ -109,6 +110,45 @@ zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'ls --color $realpath'
 
 cache_init starship init zsh
 source "${XDG_CACHE_HOME}/starship-zsh-init.zsh"
+unset RPROMPT
+
+# Async git status in the prompt: draw at once with the last known values, then
+# redraw when the background render returns. Values are dropped on a repo change.
+unset PROMPT_GIT_STATUS PROMPT_GIT_ADDED PROMPT_GIT_DELETED
+function _prompt_git_start() {
+  local top=$PWD
+  while [[ $top != / && ! -e $top/.git ]]; do top=${top:h}; done
+  if [[ $top != "$_prompt_git_top" ]]; then
+    _prompt_git_top=$top
+    unset PROMPT_GIT_STATUS PROMPT_GIT_ADDED PROMPT_GIT_DELETED
+  fi
+  if [[ -n $_prompt_git_fd ]]; then
+    zle -F $_prompt_git_fd
+    exec {_prompt_git_fd}<&-
+    unset _prompt_git_fd
+  fi
+  [[ $top != / || -n $GIT_DIR ]] || return 0
+  exec {_prompt_git_fd}< <(STARSHIP_SHELL= starship prompt --profile git 2>/dev/null)
+  zle -F $_prompt_git_fd _prompt_git_done
+}
+function _prompt_git_done() {
+  setopt localoptions extendedglob
+  local fd=$1 out old="$PROMPT_GIT_STATUS|$PROMPT_GIT_ADDED|$PROMPT_GIT_DELETED"
+  IFS= read -r -d '' -u $fd out
+  zle -F $fd
+  exec {fd}<&-
+  unset _prompt_git_fd
+  out=${${out//$'\e['[0-9;]#m/}//$'\n'/}
+  local git_status=${${out%%|*}%% #} name
+  local -a counts=(${=out#*|})
+  export PROMPT_GIT_STATUS=$git_status
+  export PROMPT_GIT_ADDED=${(M)counts:#+*} PROMPT_GIT_DELETED=${(M)counts:#-*}
+  for name in PROMPT_GIT_STATUS PROMPT_GIT_ADDED PROMPT_GIT_DELETED; do
+    [[ -n ${(P)name} ]] || unset $name
+  done
+  [[ "$PROMPT_GIT_STATUS|$PROMPT_GIT_ADDED|$PROMPT_GIT_DELETED" == "$old" ]] || zle reset-prompt
+}
+add-zsh-hook precmd _prompt_git_start
 
 cache_init zoxide init zsh
 source "${XDG_CACHE_HOME}/zoxide-zsh-init.zsh"
@@ -221,7 +261,7 @@ if command -v bat >/dev/null 2>&1; then
   alias -g -- --help='--help 2>&1 | bat --language=help --style=plain'
 fi
 # [Alias] nix
-alias nix-rebuild='sudo darwin-rebuild switch --flake ~/config/nix-darwin#work'
+alias nix-rebuild='darwin-rebuild switch --sudo --flake ~/config/nix-darwin#work'
 alias nix-update='nix flake update --flake ~/config/nix-darwin/ && nix-rebuild'
 alias nix-clean="sudo nix-collect-garbage -d && nix-collect-garbage -d && nix-store --optimize"
 alias nix-dev='nix develop --command zsh'
